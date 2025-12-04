@@ -1,0 +1,82 @@
+version: '3.8'
+
+services:
+  # --- Backend (Laravel) ---
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: flynow_app
+    restart: unless-stopped
+    working_dir: /var/www/backend
+    volumes:
+      - ./backend:/var/www/backend
+    networks:
+      - flynow-net
+
+  # --- Web Server (Nginx) ---
+  nginx:
+    image: nginx:alpine
+    container_name: flynow_nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"  # Truy cập Web tại http://localhost:8000
+    volumes:
+      - ./backend:/var/www/backend
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - app
+    networks:
+      - flynow-net
+
+  # --- Database (MySQL) ---
+  db:
+    image: mysql:8.0
+    container_name: flynow_db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: flynow_db
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_PASSWORD: root
+      MYSQL_USER: laravel
+    ports:
+      - "3306:3306"
+    volumes:
+      - dbdata:/var/lib/mysql
+    networks:
+      - flynow-net
+
+  # --- Frontend (React + Vite) ---
+  frontend:
+    image: node:20-alpine
+    container_name: flynow_frontend
+    working_dir: /var/www/frontend
+    volumes:
+      - ./frontend:/var/www/frontend
+    ports:
+      - "3000:3000" # Port mặc định của React/Vite có thể là 5173, ta sẽ map tùy config
+      - "5173:5173"
+    command: sh -c "npm install && npm run dev -- --host" 
+    networks:
+      - flynow-net
+
+  # --- PhpMyAdmin (Quản lý DB) ---
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: flynow_pma
+    links:
+      - db
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+    ports:
+      - "8080:80" # Truy cập tại http://localhost:8080
+    networks:
+      - flynow-net
+
+networks:
+  flynow-net:
+    driver: bridge
+
+volumes:
+  dbdata:
